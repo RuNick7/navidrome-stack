@@ -18,7 +18,15 @@ FAILED="$ROOT/.opus-failed"
 touch "$FAILED"
 
 duration() {
-  ffprobe -v error -show_entries format=duration -of csv=p=0 "$1" 2>/dev/null | cut -d. -f1
+  # Длительность в целых секундах или пусто, если неизвестна. ffprobe у части файлов отвечает «N/A»:
+  # в арифметике $((a - b)) это «N / A», и set -u ронял весь проход на первом таком файле
+  # (20.11–04.12.2026 конвертер так стоял две недели).
+  local d
+  d="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$1" 2>/dev/null | cut -d. -f1)"
+  case "$d" in
+    '' | *[!0-9]*) echo "" ;;
+    *) echo "$d" ;;
+  esac
 }
 
 # Обложка внутрь Opus: тег METADATA_BLOCK_PICTURE (блок PICTURE из FLAC в base64).
