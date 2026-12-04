@@ -135,6 +135,10 @@ failed = sum(1 for line in sl if "Search failed for Album" in line)
 imp_fail = sum(1 for line in sl if "Failed import moved" in line)
 print(f"  Soularr: поставлено на загрузку {added}, не найдено {failed}, не принято Lidarr {imp_fail}")
 if env.get("SLSKD_API_KEY"):
+    app = get("http://127.0.0.1:5030/api/v0/application", {"X-API-Key": env["SLSKD_API_KEY"]})
+    server = app.get("server", {}) if isinstance(app, dict) else {}
+    # без входа в сеть все поиски падают, а контейнер при этом «healthy»
+    print("  slskd: Soulseek — " + ("в сети" if server.get("isLoggedIn") else f"НЕ В СЕТИ ({server.get('state', 'нет ответа')})"))
     dl = get("http://127.0.0.1:5030/api/v0/transfers/downloads", {"X-API-Key": env["SLSKD_API_KEY"]})
     states = {}
     for u in dl if isinstance(dl, list) else []:

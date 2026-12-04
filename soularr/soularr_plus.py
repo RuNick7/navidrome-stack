@@ -269,8 +269,27 @@ def _backoff(base, cap, tries):
     return min(base * 2 ** max(tries - 1, 0), cap)
 
 
+def soulseek_ready():
+    """Вошёл ли slskd в сеть Soulseek. Без этого каждый поиск падает сразу («409 Conflict»), и альбомы
+    зря уходят в «не найдено» на неделю и больше: 27.11–04.12.2026 slskd завис в «Disconnecting»,
+    и так ушли 8 тысяч альбомов. Возвращает (в сети ли, состояние сервера для журнала)."""
+    try:
+        url = core.config["Slskd"]["host_url"].rstrip("/") + "/api/v0/application"
+        r = requests.get(url, headers={"X-API-Key": core.config["Slskd"]["api_key"]}, timeout=15)
+        r.raise_for_status()
+        server = r.json().get("server", {})
+        return bool(server.get("isLoggedIn")), server.get("state", "?")
+    except Exception as e:  # noqa: BLE001 — slskd не отвечает: тем более не в сети
+        return False, f"no answer: {e}"
+
+
 def record_outcomes():
     if not _batch:
+        return
+    online, state = soulseek_ready()
+    if not online:
+        # поиск и загрузки падали не из-за альбомов: ничего не записываем, через PENDING попробуем снова
+        core.logger.warning(f"Soulseek went offline during the pass ({state}): results of this pass are not recorded")
         return
     now = time.time()
     st = load_state()
@@ -468,6 +487,10 @@ def expire_denylist(now):
 def get_records(missing):
     if core.search_type != "priority" or not missing:
         return _orig_get_records(missing)
+    online, state = soulseek_ready()
+    if not online:
+        core.logger.warning(f"Soulseek is not connected ({state}): skipping this pass, tries are not spent")
+        return []
     now = time.time()
     expired = expire_denylist(now)
     if expired:
